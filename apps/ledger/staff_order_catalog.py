@@ -50,6 +50,9 @@ _MEGA_SKUS: tuple[str, ...] = tuple(
     f"pro{tier}{dur}" for tier in (1, 2, 3) for dur in _MEGA_DURATIONS
 )
 
+# gpt 规格：单独发 gpt20 = +1 单；gpt20+3 / gpt20-1 增减。不带规格的 gpt+1 不允许。
+GPT_SKUS: tuple[str, ...] = ("gpt20", "gpt100", "gpt200", "gpt500", "gpt8")
+
 # 高级会员时长简写：单独发 1y = 一个月 +1；1y-1 = 一个月 -1。3y/6y/12y 同理。
 _PREMIUM_Y_SKU: dict[str, str] = {
     "1y": "一个月",
@@ -77,7 +80,7 @@ STAFF_BIZ_CATALOG: tuple[StaffBizDef, ...] = (
         skus=("一个月", "三个月", "六个月", "一年", "会员"),
     ),
     StaffBizDef("mega", skus=_MEGA_SKUS),
-    StaffBizDef("gpt", skus=("pro100刀", "pro200刀", "plus")),
+    StaffBizDef("gpt", skus=GPT_SKUS),
 )
 
 STAFF_BIZ_KEYS: frozenset[str] = frozenset(b.key for b in STAFF_BIZ_CATALOG)
@@ -105,8 +108,13 @@ def premium_y_sku(trigger: str) -> str | None:
 
 
 def is_premium_implicit_plus(trigger: str) -> bool:
-    """单独发该词即表示 +1。"""
-    return premium_y_sku(trigger) is not None
+    """单独发该词即表示 +1（高级会员 1y/3y/6y/12y、gpt20/gpt100/…）。"""
+    t = (trigger or "").strip().casefold()
+    return premium_y_sku(t) is not None or t in GPT_SKUS
+
+
+def is_gpt_sku(trigger: str) -> bool:
+    return (trigger or "").strip().casefold() in GPT_SKUS
 
 
 def catalog_by_key() -> dict[str, StaffBizDef]:
@@ -151,18 +159,12 @@ def normalize_sku_remark(business_name: str, trigger: str) -> str:
             return "mega"
         return compact[:64]
 
-    # gpt：规范规格大小写；plus 为独立规格
+    # gpt：只认 gpt20/gpt100/gpt200/gpt500/gpt8（统一小写）
     if biz_name == "gpt":
         low = trig.lower().replace(" ", "")
-        if low == "plus":
-            return "plus"
-        if "100" in low:
-            return "pro100刀"
-        if "200" in low:
-            return "pro200刀"
-        if trig in biz.skus:
-            return trig
-        return (trig or "gpt")[:64]
+        if low in GPT_SKUS:
+            return low
+        return "gpt"
 
     # 高级会员：1y/3y/6y/12y 记入对应时长；用规范名记单则 remark=高级会员
     if biz_name == "高级会员":
@@ -206,11 +208,6 @@ def expand_triggers(enabled_keys: set[str] | list[str] | frozenset[str]) -> dict
             for tier in (1, 2, 3):
                 for dur in _MEGA_DURATIONS:
                     _put(f"pro{tier} {dur}", biz.key)
-        # gpt：兼容大小写混写
-        if biz.key == "gpt":
-            for sku in biz.skus:
-                _put(sku.lower(), biz.key)
-                _put(sku.replace("刀", "刀"), biz.key)
 
     return out
 

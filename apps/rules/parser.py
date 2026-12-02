@@ -322,9 +322,13 @@ def _parse_staff_order(
         return None
 
     from apps.ledger.staff_order_catalog import (
+        GPT_SKUS,
+        is_gpt_sku,
         is_premium_implicit_plus,
         normalize_sku_remark,
     )
+
+    gpt_hint = "gpt 记单请带规格：" + " / ".join(GPT_SKUS) + "（单独发 gpt20 即 +1 单；gpt20+3、gpt20-1 增减）"
 
     triggers = sorted(staff_biz_map.keys(), key=len, reverse=True)
     for trig in triggers:
@@ -406,6 +410,22 @@ def _parse_staff_order(
                 rule_version,
             )
 
+        # gpt：不带规格的 gpt+1 / gpt 10 / gpt增加1 一律不记，提示规格
+        if canonical == "gpt" and trig.casefold() == "gpt":
+            if re.fullmatch(
+                rf"{esc}\s*(?:[+-]|增加|减少)?\s*\d+(?:\.\d+)?",
+                text,
+                flags=re.IGNORECASE,
+            ):
+                return _err("E001", gpt_hint, text, rule_version)
+            continue
+
+        # gpt 规格：数量必须带 +/- 或空格（gpt203 这种连写不认，避免和规格数字混淆）
+        if is_gpt_sku(trig) and re.fullmatch(
+            rf"{esc}\d+(?:\.\d+)?", text, flags=re.IGNORECASE
+        ):
+            return _err("E001", gpt_hint, text, rule_version)
+
         # 中文增减
         m = re.fullmatch(
             rf"{esc}\s*(增加|减少)\s*(\d+(?:\.\d{{1,2}})?)",
@@ -469,7 +489,7 @@ def _parse_staff_order(
                 normalized_text=text,
             )
 
-        # 高级会员简写：单独发 1y/3y/6y/12y 即 +1
+        # 简写：单独发 1y/3y/6y/12y、gpt20/gpt100/… 即 +1
         if is_premium_implicit_plus(trig) and re.fullmatch(
             esc, text, flags=re.IGNORECASE
         ):

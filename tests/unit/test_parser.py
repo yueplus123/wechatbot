@@ -76,10 +76,25 @@ def test_staff_order_parse():
     assert r.command == "staff_order_query"
     r = parse_command("清空gpt-张越", staff_biz_map=m)
     assert r.command == "staff_order_clear"
-    r = parse_command("plus+1", staff_biz_map=m)
-    assert r.command == "staff_order_add"
-    assert r.business_name == "gpt"
-    assert r.remark == "plus"
+    # gpt 只认 gpt20/gpt100/gpt200/gpt500/gpt8
+    for sku in ("gpt20", "gpt100", "gpt200", "gpt500", "gpt8"):
+        r = parse_command(sku, staff_biz_map=m)
+        assert r.command == "staff_order_add", sku
+        assert r.business_name == "gpt" and r.remark == sku
+        assert str(r.amount) == "1.00" and r.direction.value == "INCOME"
+    r = parse_command("GPT20", staff_biz_map=m)
+    assert r.remark == "gpt20"
+    r = parse_command("gpt20+3", staff_biz_map=m)
+    assert str(r.amount) == "3.00" and r.remark == "gpt20"
+    r = parse_command("gpt200-1", staff_biz_map=m)
+    assert r.direction.value == "EXPENSE" and r.remark == "gpt200"
+    # 不带规格、旧规格、连写数字都不记单
+    for bad in ("gpt+1", "gpt 10", "gpt增加1", "gpt30", "gpt2000", "gpt203"):
+        assert parse_command(bad, staff_biz_map=m).status == ParseStatus.ERROR, bad
+    assert parse_command("plus+1", staff_biz_map=m).status != ParseStatus.OK
+    assert parse_command("pro100刀+1", staff_biz_map=m).status != ParseStatus.OK
+    # 查询 / 清空 gpt 照旧
+    assert parse_command("查询gpt-张越", staff_biz_map=m).command == "staff_order_query"
 
     r = parse_command("会员 1", staff_biz_map=m)
     assert r.command == "staff_order_add"
